@@ -88,6 +88,9 @@ public class PlaylistService : IStreamTimeMap
         {
             _streamTimeMap.Clear();
             DateTimeOffset? dateTime = null;
+            DateTimeOffset? previousTime = null;
+            double? previousDuration = null;
+            double? pendingDuration = null;
             foreach (var line in m3u8Content)
             {
                 var match = ExtRegex.Match(line);
@@ -103,13 +106,26 @@ public class PlaylistService : IStreamTimeMap
                     }
                     dateTime = TimeZoneInfo.ConvertTime(estTime, estZone).ToUniversalTime();
                 }
+                if (line.StartsWith("#EXTINF:"))
+                {
+                    pendingDuration = ReadExtInfDuration(line);
+                }
                 if (!line.StartsWith("#"))
                 {
                     var segmentName = line.Split('/').Last();
                     if (!string.IsNullOrWhiteSpace(segmentName))
                     {
+                        // SiriusXM now emits EXT-X-PROGRAM-DATE-TIME only once at the top of the
+                        // playlist, so derive later segment times from the previous segment's duration.
+                        if (dateTime is null && previousTime is not null && previousDuration is not null)
+                        {
+                            dateTime = previousTime.Value.AddSeconds(previousDuration.Value);
+                        }
                         _streamTimeMap.TryAdd(segmentName, dateTime);
+                        previousTime = dateTime;
+                        previousDuration = pendingDuration;
                         dateTime = null;
+                        pendingDuration = null;
                     }
                     else
                     {

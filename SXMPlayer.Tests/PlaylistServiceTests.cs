@@ -28,6 +28,32 @@ public class PlaylistServiceTests
         };
 
     [Fact]
+    public void ExtractTimeMap_InterpolatesTimesWhenOnlyFirstSegmentHasProgramDateTime()
+    {
+        var service = new PlaylistService(
+            new NullLogger<PlaylistService>(),
+            Mock.Of<ICurrentChannelService>(),
+            Mock.Of<IStreamTuner>(),
+            Mock.Of<IStreamHttpClient>(),
+            Mock.Of<INowPlayingProvider>(),
+            new PlayerState());
+        service.ExtractTimeMap(new[]
+        {
+            "#EXTM3U",
+            "#EXT-X-PROGRAM-DATE-TIME:2026-12-16T10:33:20.362Z",
+            "#EXTINF:10,",
+            "2026350/10/3320_361.aac",
+            "#EXTINF:5,",
+            "2026350/10/3330_114.aac",
+            "#EXTINF:5,",
+            "2026350/10/3339_866.aac"
+        });
+        var first = service.StreamTimeMap["3320_361.aac"];
+        Assert.NotNull(first);
+        Assert.Equal(first!.Value.AddSeconds(10), service.StreamTimeMap["3330_114.aac"]);
+        Assert.Equal(first.Value.AddSeconds(15), service.StreamTimeMap["3339_866.aac"]);
+    }
+    [Fact]
     public async Task GetStreamPlaylistAsync_RewritesPlaylistAndBuildsTitles()
     {
         var playlistText = string.Join("\n", new[]
