@@ -203,9 +203,17 @@ public class MetadataService : IDisposable, ICurrentChannelService, INowPlayingP
         }
 
         var utcTime = ts.Value.ToUniversalTime();
-        var current = currentCuts.FirstOrDefault(ct => ct.StartTime <= utcTime && ct.EndTime.AddSeconds(1) >= utcTime);
+        // Cuts overlap by a few seconds around transitions and are ordered oldest first, so pick the
+        // most recently started cut. Taking the first match keeps showing the previous (or oldest) track.
+        var current = currentCuts
+            .Where(ct => ct.StartTime <= utcTime && ct.EndTime.AddSeconds(1) >= utcTime)
+            .OrderByDescending(ct => ct.StartTime)
+            .FirstOrDefault();
         if (current is null)
-            current = currentCuts.FirstOrDefault(ct => ct.StartTime <= utcTime);
+            current = currentCuts
+                .Where(ct => ct.StartTime <= utcTime)
+                .OrderByDescending(ct => ct.StartTime)
+                .FirstOrDefault();
         
         if (current is null && tryRefresh)
         {
