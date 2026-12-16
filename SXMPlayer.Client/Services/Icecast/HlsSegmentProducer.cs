@@ -218,6 +218,20 @@ public class HlsSegmentProducer
                         lastMediaSequence = currentMediaSequence + lines.Count(s => s.Trim().EndsWith(".aac")) - 2;
                     }
 
+                    if (_logger.IsEnabled(LogLevel.Information))
+                    {
+                        var aacLines = lines.Select(s => s.Trim()).Where(s => s.EndsWith(".aac", StringComparison.OrdinalIgnoreCase)).ToList();
+                        _logger.LogInformation(
+                            "Playlist snapshot - channel={ChannelId} mediaSequence={MediaSequence} lastMediaSequence={LastMediaSequence} segments={Count} first={First} last={Last} targetDuration={TargetDuration}",
+                            channelId,
+                            currentMediaSequence,
+                            lastMediaSequence,
+                            aacLines.Count,
+                            aacLines.FirstOrDefault()?.Split('/').Last(),
+                            aacLines.LastOrDefault()?.Split('/').Last(),
+                            targetDuration);
+                    }
+
                     long segmentSequence = currentMediaSequence;
                     var segmentsSent = 0;
 
@@ -358,9 +372,13 @@ public class HlsSegmentProducer
                     seg.Url);
 
                 _logger.LogWarning(
-                    "Segment {SegmentName} not found (404) for channel {ChannelId}; refreshing playlist.",
+                    "Segment {SegmentName} not found (404) for channel {ChannelId}; refreshing playlist. " +
+                    "version={Version} sequence={Sequence} target={Target}",
                     segmentName,
-                    channelId);
+                    channelId,
+                    version,
+                    segmentSequence,
+                    StreamHttpClient.RedactUrl(seg.Url));
 
                 _player.RequestPlaylistRefresh($"segment {segmentName} 404");
                 return null;

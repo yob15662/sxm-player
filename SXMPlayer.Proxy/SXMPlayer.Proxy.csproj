@@ -1,16 +1,16 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk.Web">
 
 	<PropertyGroup>
-		<TargetFramework>net10.0</TargetFramework>
+		<TargetFramework>net11.0</TargetFramework>
 		<Nullable>enable</Nullable>
 		<ImplicitUsings>enable</ImplicitUsings>
 	</PropertyGroup>
 
 	<ItemGroup>
     <PackageReference Include="MudBlazor" Version="9.*" />
-		<PackageReference Include="Microsoft.Extensions.Hosting.Systemd" Version="10.0.*" />
-		<PackageReference Include="Microsoft.Extensions.Http.Polly" Version="10.0.*" />
-		<PackageReference Include="Serilog.Extensions.Logging.File" Version="3.0.*" />
+		<PackageReference Include="Microsoft.Extensions.Hosting.Systemd" Version="11.0.*" />
+		<PackageReference Include="Microsoft.Extensions.Http.Polly" Version="11.0.*" />
+		<PackageReference Include="Serilog.Extensions.Logging.File" Version="11.0.0" />
 	</ItemGroup>
 
 	<ItemGroup>

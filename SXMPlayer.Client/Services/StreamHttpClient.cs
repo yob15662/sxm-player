@@ -70,6 +70,7 @@ public class StreamHttpClient : IStreamHttpClient
             }
             if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
             {
+                await LogNotFoundDiagnosticsAsync(url, response);
                 throw new SegmentNotFoundException(url);
             }
             if (response.StatusCode != System.Net.HttpStatusCode.OK)
@@ -79,6 +80,48 @@ public class StreamHttpClient : IStreamHttpClient
 
             return response;
         }, tokenSource.Token);
+    }
+
+    /// <summary>
+    /// Logs what the CDN actually returned for a 404 (headers and a short body snippet) so a stale
+    /// playlist can be told apart from an auth/geo/edge rejection. The host and last two path
+    /// segments are logged instead of the full URL to keep the stream token out of the logs.
+    /// </summary>
+    private async Task LogNotFoundDiagnosticsAsync(string url, HttpResponseMessage response)
+    {
+        try
+        {
+            string body = string.Empty;
+            if (response.Content is not null)
+            {
+                body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+                if (body.Length > 300) body = body[..300];
+            }
+
+            var headers = string.Join("; ", response.Headers
+                .Where(h => h.Key is "Date" or "Age" or "Server" or "Via" or "X-Cache" or "X-Served-By" or "Cache-Control" or "Retry-After")
+                .Select(h => $"{h.Key}={string.Join(",", h.Value)}"));
+
+            logger.LogWarning(
+                "HTTP 404 diagnostics - target={Target} reason={Reason} headers=[{Headers}] contentType={ContentType} body='{Body}'",
+                RedactUrl(url),
+                response.ReasonPhrase,
+                headers,
+                response.Content?.Headers.ContentType?.ToString(),
+                body);
+        }
+        catch (Exception ex)
+        {
+            logger.LogDebug(ex, "Failed to capture 404 diagnostics");
+        }
+    }
+
+    internal static string RedactUrl(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return "<invalid url>";
+        var segs = uri.Segments;
+        var tail = string.Concat(segs.Skip(Math.Max(0, segs.Length - 3)));
+        return $"{uri.Host}/.../{tail}";
     }
 
     private static void ConfigureRequest(HttpRequestMessage request)
