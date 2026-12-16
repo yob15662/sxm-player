@@ -59,6 +59,8 @@ public class PlaylistServiceTests
         var playlistText = string.Join("\n", new[]
         {
             "#EXTM3U",
+            "#EXTINF:2.0,",
+            "seg0.aac",
             "#EXT-X-PROGRAM-DATE-TIME:2025-01-01T00:00:00.000Z",
             "#EXTINF:2.0,",
             "seg1.aac",
