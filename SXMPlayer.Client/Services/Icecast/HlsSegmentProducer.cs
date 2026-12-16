@@ -249,8 +249,7 @@ public class HlsSegmentProducer
                                 var segmentName = l.Split('/').Last();
                                 if (processedSegments.Add(segmentName))
                                 {
-                                    var parts = l.Split('/');
-                                    var version = parts[^2];
+                                    var version = ExtractVersion(l);
 
                                     byte[]? audioData = await FetchAndDecryptSegment(
                                         channelId, channelProvider, version, segmentName,
@@ -312,6 +311,23 @@ public class HlsSegmentProducer
             SignalActivity();
             combinedCts.Dispose();
         }
+    }
+
+    /// <summary>
+    /// Extracts the segment's directory path relative to the variant playlist's folder from a
+    /// rewritten playlist line of the form <c>/stream/{channel}/{version...}/{segment}.aac</c>.
+    /// SiriusXM now serves segments from nested folders (e.g. <c>256k/2026350/03/name.aac</c>), so
+    /// the whole path between the channel and the file name is the version, not just the last folder.
+    /// Falls back to the immediate parent folder for lines not in that shape.
+    /// </summary>
+    internal static string ExtractVersion(string line)
+    {
+        var parts = line.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length >= 4 && parts[0].Equals("stream", StringComparison.OrdinalIgnoreCase))
+        {
+            return string.Join('/', parts[2..^1]);
+        }
+        return parts[^2];
     }
 
     private void StopProducerIfIdle()

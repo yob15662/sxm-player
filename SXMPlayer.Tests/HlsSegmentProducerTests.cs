@@ -328,4 +328,12 @@ public class HlsSegmentProducerTests
         // Act & Assert
         Assert.NotEqual(item1, item2);
     }
-}
+
+    [Theory]
+    [InlineData("/stream/chan/256k/2026350/03/3042_406.aac", "256k/2026350/03")]
+    [InlineData("/stream/chan/14/seg.aac", "14")]
+    [InlineData("2026350/03/3042_406.aac", "03")]
+    public void ExtractVersion_KeepsFullDirectoryPath(string line, string expected)
+    {
+        Assert.Equal(expected, HlsSegmentProducer.ExtractVersion(line));
+    }}
