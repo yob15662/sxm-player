@@ -142,6 +142,13 @@ public class MetadataService : IDisposable, ICurrentChannelService, INowPlayingP
     }
 
     /// <summary>
+    /// How old the cached cuts may get before they are re-fetched. Cuts are looked up once per
+    /// segment (about every 10 s), so this bounds how long a new track can go unnoticed at the
+    /// live edge: a segment past the last known cut resolves to the previous track until a refresh.
+    /// </summary>
+    internal static readonly TimeSpan CutsStaleAfter = TimeSpan.FromSeconds(20);
+
+    /// <summary>
     /// Gets now playing information for a specific channel and timestamp.
     /// </summary>
     public async Task<(string artist, string title, string? id)?> GetNowPlaying(
@@ -161,9 +168,9 @@ public class MetadataService : IDisposable, ICurrentChannelService, INowPlayingP
 
         // Invalidate cuts if they belong to a different channel
         bool channelMismatch = currentCuts is not null && cutsChannel != channelId;
-        // Proactively refresh if cuts are older than 2 minutes to keep metadata current
+        // Proactively refresh if cuts are older than CutsStaleAfter to keep metadata current
         bool isStale = currentCuts is not null && cutsAge is not null
-            && DateTimeOffset.Now - cutsAge.Value > TimeSpan.FromMinutes(2);
+            && DateTimeOffset.Now - cutsAge.Value > CutsStaleAfter;
 
         if (channelMismatch || isStale)
         {
@@ -251,6 +258,7 @@ public class MetadataService : IDisposable, ICurrentChannelService, INowPlayingP
 
         var lastCut = currentCuts.OrderByDescending(e => e.EndTime).FirstOrDefault();
         var firstCut = currentCuts.OrderBy(e => e.StartTime).FirstOrDefault();
+
         
         if (utcTime >= lastCut?.EndTime)
         {
@@ -276,30 +284,36 @@ public class MetadataService : IDisposable, ICurrentChannelService, INowPlayingP
         SXMSegment segment,
         bool retry = true)
     {
-        _audioOriginalTS = null;
         var channels = await GetChannelsAsync();
         var prevNowPlaying = _nowPlaying;
-        _nowPlaying = null;
-        
+
         if (_streamTimeMap is null)
         {
             logger.LogDebug("Stream time map not wired yet; skipping now-playing update for segment {Segment}", segment.segment);
+            _audioOriginalTS = null;
+            _nowPlaying = null;
             return;
         }
 
+        // Build the new value locally and publish it once. Clearing _nowPlaying up front left a
+        // window (spanning the network calls below) in which ICY blocks saw "no metadata" and the
+        // builder dropped its cached title.
+        DateTimeOffset? newAudioTs = null;
+        NowPlayingData? newNowPlaying = null;
+
         if (_streamTimeMap.StreamTimeMap.TryGetValue(segment.segment, out var audioTS))
         {
-            _audioOriginalTS = audioTS;
-            var trackInfo = await GetNowPlaying(segment.stream.channel, _audioOriginalTS);
+            newAudioTs = audioTS;
+            var trackInfo = await GetNowPlaying(segment.stream.channel, audioTS);
             var channelName = channels.FirstOrDefault(s => s.Entity.Id == segment.stream.channel);
             
             if (trackInfo != null && channelName != null)
             {
-                _nowPlaying = new NowPlayingData(channelName.Entity.ChannelName ?? "-", trackInfo.Value.artist, trackInfo.Value.title, trackInfo.Value.id);
+                newNowPlaying = new NowPlayingData(channelName.Entity.ChannelName ?? "-", trackInfo.Value.artist, trackInfo.Value.title, trackInfo.Value.id);
             }
             else if (channelName != null)
             {
-                _nowPlaying = new NowPlayingData(channelName.Entity.ChannelName ?? "-", "-", "-", null);
+                newNowPlaying = new NowPlayingData(channelName.Entity.ChannelName ?? "-", "-", "-", null);
             }
         }
         else
@@ -311,8 +325,11 @@ public class MetadataService : IDisposable, ICurrentChannelService, INowPlayingP
                 return;
             }
             logger.LogWarning($"Cannot find {segment.segment} in playlistMap");
-            _nowPlaying = new NowPlayingData("?", "?", "?", null);
+            newNowPlaying = new NowPlayingData("?", "?", "?", null);
         }
+
+        _audioOriginalTS = newAudioTs;
+        _nowPlaying = newNowPlaying;
         
         if (_nowPlaying != prevNowPlaying || _lastNowPlayingListenersUpdate is null)
         {

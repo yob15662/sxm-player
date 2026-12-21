@@ -227,7 +227,7 @@ public class SiriusXMPlayer : IDisposable
         return favorites?.Select(m => m.Key);
     }
 
-    public virtual NowPlayingData? GetNowPlaying() => metadataService.GetNowPlaying();
+    public virtual NowPlayingData? GetNowPlaying() => metadataService?.GetNowPlaying();
 
     public const string CURRENT_ID = "current";
 
@@ -631,6 +631,7 @@ public class SiriusXMPlayer : IDisposable
         await ctx.Response.StartAsync(ct);
 
         int bytesUntilMeta = metaInt ?? int.MaxValue;
+        NowPlayingData? streamNowPlaying = null;
 
         while (!ct.IsCancellationRequested)
         {
@@ -666,7 +667,9 @@ public class SiriusXMPlayer : IDisposable
                         // Data is already decrypted by the producer
                         if (item.AudioData is not null)
                         {
-                            bytesUntilMeta = await icecastStreamer.WriteWithIcyAsync(item.AudioData.Value, ctx, injectMeta, metaInt ?? int.MaxValue, bytesUntilMeta, ct);
+                            // Describe the audio actually being written, not whatever segment the producer fetched last.
+                            streamNowPlaying = item.NowPlaying ?? streamNowPlaying;
+                            bytesUntilMeta = await icecastStreamer.WriteWithIcyAsync(item.AudioData.Value, ctx, injectMeta, metaInt ?? int.MaxValue, bytesUntilMeta, ct, streamNowPlaying);
                             listener.LastActivity = DateTimeOffset.Now;
                         }
                         else

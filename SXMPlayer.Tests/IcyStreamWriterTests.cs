@@ -810,4 +810,33 @@ public class IcyStreamWriterTests
             return base.WriteAsync(buffer, cancellationToken);
         }
     }
-}
+
+    [Fact(Timeout = 5000)]
+    public async Task WriteAsync_UsesSuppliedNowPlayingForIcyBlock()
+    {
+        var writer = new IcyStreamWriter(CreateMetadataBuilder(), CreateMockLogger().Object);
+        var data = new List<byte>();
+        while (data.Count < 100)
+        {
+            data.AddRange(CreateValidAdtsFrame(256));
+        }
+
+        var mockContext = new Mock<HttpContext>();
+        var body = new MemoryStream();
+        var mockResponse = new Mock<HttpResponse>();
+        mockResponse.Setup(r => r.Body).Returns(body);
+        mockContext.Setup(c => c.Response).Returns(mockResponse.Object);
+
+        // metadata block is due immediately (bytesUntilNextMetadata = 0)
+        await writer.WriteAsync(
+            new ReadOnlyMemory<byte>(data.ToArray()),
+            mockContext.Object,
+            injectMetadata: true,
+            metadataInterval: 8162,
+            bytesUntilNextMetadata: 0,
+            CancellationToken.None,
+            new NowPlayingData("Chan", "Some Artist", "Some Song", "id"));
+
+        var text = System.Text.Encoding.UTF8.GetString(body.ToArray());
+        Assert.Contains("StreamTitle='Some Artist - Some Song';", text);
+    }}

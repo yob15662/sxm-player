@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -57,21 +57,8 @@ namespace SXMPlayer.Tests
             var playerMock = new Mock<SiriusXMPlayer>(_configurationMock.Object, _loggerMock.Object, _loggerFactoryMock.Object, _webHostEnvironmentMock.Object, new PlayerState());
             playerMock.Setup(p => p.GetNowPlaying()).Returns(new NowPlayingData("c", "Artist", "Title", null));
 
-            // Create actual instances for MetadataService dependencies (not used in this test anyway)
-            var apiSession = new APISession("https://test.example.com", _loggerFactoryMock.Object, "", "user", "pass");
-            var sxmSessionService = new SxmSessionService(apiSession, Mock.Of<ILogger<SxmSessionService>>(), new CancellationTokenSource(), null);
-
-            // Create a mock MetadataService
-            var metadataServiceMock = new Mock<MetadataService>(
-                Mock.Of<ILogger<MetadataService>>(),
-                apiSession,
-                sxmSessionService,
-                string.Empty, // currentChannelFile parameter
-                CancellationToken.None) { CallBase = false };
-            metadataServiceMock.Setup(m => m.GetNowPlaying()).Returns(new NowPlayingData("c", "Artist", "Title", null));
-
             var metadataBuilder = new IcyMetadataBuilder();
-            var streamWriter = new IcyStreamWriter(metadataBuilder, _loggerMock.Object, metadataServiceMock.Object);
+            var streamWriter = new IcyStreamWriter(metadataBuilder, _loggerMock.Object);
 
             // Generate valid AAC frame data instead of random bytes
             // Use frame size of 200 bytes which is typical for AAC
@@ -110,7 +97,7 @@ namespace SXMPlayer.Tests
             ctx.Response.Body = output;
 
             int bytesUntilMeta = ICY_SIZE;
-            bytesUntilMeta = await streamWriter.WriteAsync(musicDataArray.AsMemory(), ctx, injectMetadata: true, metadataInterval: ICY_SIZE, bytesUntilMeta, CancellationToken.None);
+            bytesUntilMeta = await streamWriter.WriteAsync(musicDataArray.AsMemory(), ctx, injectMetadata: true, metadataInterval: ICY_SIZE, bytesUntilMeta, CancellationToken.None, new NowPlayingData("c", "Artist", "Title", null));
 
             output.Position = 0;
             using var reader = new BinaryReader(output);

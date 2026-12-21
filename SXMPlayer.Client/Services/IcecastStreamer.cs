@@ -44,7 +44,7 @@ public class IcecastStreamer
         _metadataService = metadataService ?? throw new ArgumentNullException(nameof(metadataService));
         _metadataBuilder = new IcyMetadataBuilder();
         _segmentProducer = new HlsSegmentProducer(player ?? throw new ArgumentNullException(nameof(player)), logger);
-        _streamWriter = new IcyStreamWriter(_metadataBuilder, logger, _metadataService);
+        _streamWriter = new IcyStreamWriter(_metadataBuilder, logger);
     }
 
     /// <summary>
@@ -75,9 +75,10 @@ public class IcecastStreamer
         bool injectMeta,
         int metaInt,
         int bytesUntilMeta,
-        CancellationToken ct)
+        CancellationToken ct,
+        NowPlayingData? nowPlaying = null)
     {
-        return await _streamWriter.WriteAsync(data, ctx, injectMeta, metaInt, bytesUntilMeta, ct);
+        return await _streamWriter.WriteAsync(data, ctx, injectMeta, metaInt, bytesUntilMeta, ct, nowPlaying);
     }
 
     /// <summary>
@@ -90,13 +91,14 @@ public class IcecastStreamer
         bool injectMeta,
         int metaInt,
         int bytesUntilMeta,
-        CancellationToken ct)
+        CancellationToken ct,
+        NowPlayingData? nowPlaying = null)
     {
         using var ms = new System.IO.MemoryStream();
         await source.CopyToAsync(ms, ct);
         ms.Position = 0;
 
-        return await WriteWithIcyAsync(ms.ToArray().AsMemory(), ctx, injectMeta, metaInt, bytesUntilMeta, ct);
+        return await WriteWithIcyAsync(ms.ToArray().AsMemory(), ctx, injectMeta, metaInt, bytesUntilMeta, ct, nowPlaying);
     }
 
     /// <summary>

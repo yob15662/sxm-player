@@ -257,7 +257,9 @@ public class HlsSegmentProducer
 
                                     if (audioData is not null)
                                     {
-                                        var item = new SegmentWorkItem(segmentName, version, segmentSequence, new Memory<byte>(audioData));
+                                        var item = // GetSegment has just updated now-playing for this segment (the producer is sequential),
+                                        // so capture it now and let it travel with the audio it describes.
+                                        new SegmentWorkItem(segmentName, version, segmentSequence, new Memory<byte>(audioData), _player.GetNowPlaying());
                                         await _fanout.BroadcastAsync(item, combinedCt);
                                         segmentsSent++;
                                         lastMediaSequence = segmentSequence;
