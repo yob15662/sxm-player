@@ -839,4 +839,56 @@ public class IcyStreamWriterTests
 
         var text = System.Text.Encoding.UTF8.GetString(body.ToArray());
         Assert.Contains("StreamTitle='Some Artist - Some Song';", text);
+    }
+
+    [Fact]
+    public async Task WriteAsync_TwoClientsWithOwnBuilders_BothReceiveTheTitle()
+    {
+        var writer = new IcyStreamWriter(CreateMetadataBuilder(), CreateMockLogger().Object);
+        var nowPlaying = new NowPlayingData("Chan", "Artist", "Song", "id");
+        const int interval = 1000;
+        var audio = new byte[interval * 3];
+        var frame = CreateValidAdtsFrame();
+        Array.Copy(frame, audio, frame.Length);
+
+        async Task<string> RunClient(IcyMetadataBuilder builder)
+        {
+            var body = new MemoryStream();
+            var ctx = CreateMockHttpContext();
+            ctx.Setup(c => c.Response.Body).Returns(body);
+            await writer.WriteAsync(audio, ctx.Object, true, interval, interval, CancellationToken.None, nowPlaying, builder);
+            return System.Text.Encoding.UTF8.GetString(body.ToArray());
+        }
+
+        // Client A writes first. With one shared builder client B would get only empty blocks.
+        var a = await RunClient(new IcyMetadataBuilder());
+        var b = await RunClient(new IcyMetadataBuilder());
+
+        Assert.Contains("StreamTitle='Artist - Song';", a);
+        Assert.Contains("StreamTitle='Artist - Song';", b);
+    }
+
+    [Fact]
+    public async Task WriteAsync_TwoClientsSharingOneBuilder_SecondClientGetsNoTitle()
+    {
+        // Documents why the builder must be per client.
+        var shared = new IcyMetadataBuilder();
+        var writer = new IcyStreamWriter(shared, CreateMockLogger().Object);
+        var nowPlaying = new NowPlayingData("Chan", "Artist", "Song", "id");
+        const int interval = 1000;
+        var audio = new byte[interval * 3];
+        var frame = CreateValidAdtsFrame();
+        Array.Copy(frame, audio, frame.Length);
+
+        async Task<string> RunClient()
+        {
+            var body = new MemoryStream();
+            var ctx = CreateMockHttpContext();
+            ctx.Setup(c => c.Response.Body).Returns(body);
+            await writer.WriteAsync(audio, ctx.Object, true, interval, interval, CancellationToken.None, nowPlaying);
+            return System.Text.Encoding.UTF8.GetString(body.ToArray());
+        }
+
+        Assert.Contains("StreamTitle=", await RunClient());
+        Assert.DoesNotContain("StreamTitle=", await RunClient());
     }}

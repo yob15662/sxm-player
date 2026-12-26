@@ -626,11 +626,14 @@ public class SiriusXMPlayer : IDisposable
 
         int bytesUntilMeta = metaInt ?? int.MaxValue;
         NowPlayingData? streamNowPlaying = null;
+        // Per-client debounce state. A builder shared between clients lets the first client to
+        // reach a metadata slot consume each title change, leaving the others with empty blocks.
+        var clientMetadataBuilder = new IcyMetadataBuilder();
 
         while (!ct.IsCancellationRequested)
         {
             // Force to resend metadata on next segment
-            icecastStreamer.ClearMetadataState();
+            clientMetadataBuilder.ClearState();
 
             var segmentQueue = System.Threading.Channels.Channel.CreateUnbounded<global::SXMPlayer.SegmentWorkItem>(new UnboundedChannelOptions
             {
@@ -663,7 +666,7 @@ public class SiriusXMPlayer : IDisposable
                         {
                             // Describe the audio actually being written, not whatever segment the producer fetched last.
                             streamNowPlaying = item.NowPlaying ?? streamNowPlaying;
-                            bytesUntilMeta = await icecastStreamer.WriteWithIcyAsync(item.AudioData.Value, ctx, injectMeta, metaInt ?? int.MaxValue, bytesUntilMeta, ct, streamNowPlaying);
+                            bytesUntilMeta = await icecastStreamer.WriteWithIcyAsync(item.AudioData.Value, ctx, injectMeta, metaInt ?? int.MaxValue, bytesUntilMeta, ct, streamNowPlaying, clientMetadataBuilder);
                             listener.LastActivity = DateTimeOffset.Now;
                         }
                         else

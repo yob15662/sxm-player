@@ -76,9 +76,10 @@ public class IcecastStreamer
         int metaInt,
         int bytesUntilMeta,
         CancellationToken ct,
-        NowPlayingData? nowPlaying = null)
+        NowPlayingData? nowPlaying = null,
+        IcyMetadataBuilder? metadataBuilder = null)
     {
-        return await _streamWriter.WriteAsync(data, ctx, injectMeta, metaInt, bytesUntilMeta, ct, nowPlaying);
+        return await _streamWriter.WriteAsync(data, ctx, injectMeta, metaInt, bytesUntilMeta, ct, nowPlaying, metadataBuilder);
     }
 
     /// <summary>
@@ -92,13 +93,14 @@ public class IcecastStreamer
         int metaInt,
         int bytesUntilMeta,
         CancellationToken ct,
-        NowPlayingData? nowPlaying = null)
+        NowPlayingData? nowPlaying = null,
+        IcyMetadataBuilder? metadataBuilder = null)
     {
         using var ms = new System.IO.MemoryStream();
         await source.CopyToAsync(ms, ct);
         ms.Position = 0;
 
-        return await WriteWithIcyAsync(ms.ToArray().AsMemory(), ctx, injectMeta, metaInt, bytesUntilMeta, ct, nowPlaying);
+        return await WriteWithIcyAsync(ms.ToArray().AsMemory(), ctx, injectMeta, metaInt, bytesUntilMeta, ct, nowPlaying, metadataBuilder);
     }
 
     /// <summary>

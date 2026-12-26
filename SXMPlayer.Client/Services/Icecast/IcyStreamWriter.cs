@@ -43,6 +43,7 @@ public class IcyStreamWriter
     /// <param name="bytesUntilNextMetadata">Current position in the metadata interval</param>
     /// <param name="cancellationToken">Cancellation token</param>
     /// <param name="nowPlaying">Now-playing info for the audio being written, used for the ICY title. Null emits empty metadata.</param>
+    /// <param name="metadataBuilder">Per-client builder holding that client's debounce state. Falls back to the writer's shared builder, which is only correct for a single client.</param>
     /// <returns>Updated position in metadata interval after writing</returns>
     public async Task<int> WriteAsync(
         ReadOnlyMemory<byte> audioData,
@@ -51,7 +52,8 @@ public class IcyStreamWriter
         int metadataInterval,
         int bytesUntilNextMetadata,
         CancellationToken cancellationToken,
-        NowPlayingData? nowPlaying = null)
+        NowPlayingData? nowPlaying = null,
+        IcyMetadataBuilder? metadataBuilder = null)
     {
         if (!injectMetadata)
         {
@@ -59,7 +61,7 @@ public class IcyStreamWriter
         }
 
         return await WriteWithFrameAwareMetadataAsync(
-            audioData, context, metadataInterval, bytesUntilNextMetadata, cancellationToken, nowPlaying);
+            audioData, context, metadataInterval, bytesUntilNextMetadata, cancellationToken, nowPlaying, metadataBuilder ?? _metadataBuilder);
     }
 
     /// <summary>
@@ -96,7 +98,8 @@ public class IcyStreamWriter
         int metadataInterval,
         int bytesUntilNextMetadata,
         CancellationToken cancellationToken,
-        NowPlayingData? nowPlaying = null)
+        NowPlayingData? nowPlaying,
+        IcyMetadataBuilder metadataBuilder)
     {
         if (metadataInterval <= 0)
         {
@@ -132,7 +135,7 @@ public class IcyStreamWriter
         {
             if (bytesUntilNextMetadata == 0)
             {
-                var meta = _metadataBuilder.BuildMetadataBlock(nowPlaying);
+                var meta = metadataBuilder.BuildMetadataBlock(nowPlaying);
                 await WriteToResponseWithRetryAsync(context, meta.AsMemory(), cancellationToken);
                 bytesUntilNextMetadata = metadataInterval;
                 continue;
