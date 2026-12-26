@@ -30,21 +30,15 @@ public partial record EntityData
 
 public partial record MetadataItem
 {
-    private static TimeZoneInfo edtZone = TimeZoneInfo.FindSystemTimeZoneById("Eastern Standard Time");
-    public DateTimeOffset StartTime => ParseBadUTC(this.Timestamp);
+    public DateTimeOffset StartTime => ParseUtc(this.Timestamp);
 
-    private static DateTimeOffset ParseBadUTC(string ts)
-    {
-        string cleanDateString = ts.TrimEnd('Z');
-        var parsed = DateTime.Parse(cleanDateString);
-        // During time change, SiriusXM sends invalid timestamps
-        if (edtZone.IsInvalidTime(parsed))
-        {
-            parsed = parsed.AddHours(1);
-        }
-        DateTimeOffset actualEdtTime = TimeZoneInfo.ConvertTime(parsed, edtZone);
-        return actualEdtTime.ToUniversalTime();
-    }
+    /// <summary>
+    /// Parses a SiriusXM timestamp as true UTC. The 2026-12-26 web player capture shows cut and
+    /// program-date-time stamps matching the server's Date header, so no timezone shift applies.
+    /// </summary>
+    internal static DateTimeOffset ParseUtc(string ts)
+        => DateTimeOffset.Parse(ts, System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal);
     public DateTimeOffset EndTime => StartTime.AddMilliseconds(this.Duration);
 }
 

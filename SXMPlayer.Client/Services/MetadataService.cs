@@ -128,12 +128,31 @@ public class MetadataService : IDisposable, ICurrentChannelService, INowPlayingP
             EndTimestamp = FormatToISO8601(end)
         });
         
+        ReplaceCuts(channel, liveUpdateData?.Items?.ToList());
+    }
+
+    /// <summary>
+    /// Stores the result of a liveUpdate call as the authoritative, freshly fetched cut list.
+    /// A failed call (null items) keeps the existing cuts and their age, so the next lookup retries.
+    /// </summary>
+    internal void ReplaceCuts(string channel, List<MetadataItem>? items)
+    {
+        if (items is null)
+        {
+            return;
+        }
         lock (_allCutsLock)
         {
             allCutsChannelInfo = channel;
-            allCutsCurrentChannel = liveUpdateData?.Items?.ToList();
+            allCutsCurrentChannel = items;
             _allCutsLastRefresh = DateTimeOffset.Now;
         }
+    }
+
+    /// <summary>When the cut list was last fetched from liveUpdate (null if never, MinValue if only seeded).</summary>
+    internal DateTimeOffset? CutsLastRefresh
+    {
+        get { lock (_allCutsLock) { return _allCutsLastRefresh; } }
     }
 
     private string FormatToISO8601(DateTimeOffset dateTime)
@@ -348,25 +367,46 @@ public class MetadataService : IDisposable, ICurrentChannelService, INowPlayingP
     }
 
     /// <summary>
-    /// Updates cuts data from stream metadata (for linear channels).
+    /// Seeds or merges cuts from the tuneSource response (for linear channels).
     /// </summary>
+    /// <remarks>
+    /// The tuneSource <c>live</c> time runs about 60 s behind the wall clock, so its item list lacks
+    /// any cut that started in the last minute, while the HLS playlist already holds audio from
+    /// that period (the live edge is only ~16 s behind). tuneSource is called on every playlist
+    /// poll, so it must neither discard newer cuts fetched by liveUpdate nor reset the cut age.
+    /// Otherwise the staleness refresh never fires and a new track shows up ~45 s late. The SiriusXM
+    /// web player does the same: it seeds from tuneSource and then merges liveUpdate results by id.
+    /// </remarks>
     public void UpdateCutsFromStream(string channelId, List<MetadataItem>? items)
     {
         if (items is null)
         {
             return;
         }
-
         lock (_allCutsLock)
         {
-            allCutsChannelInfo = channelId;
-            allCutsCurrentChannel = items;
-            _allCutsLastRefresh = DateTimeOffset.Now;
+            if (allCutsCurrentChannel is null || allCutsChannelInfo != channelId)
+            {
+                allCutsChannelInfo = channelId;
+                allCutsCurrentChannel = items;
+                // Seeded data is already behind the live edge: mark it stale so the next lookup
+                // calls liveUpdate.
+                _allCutsLastRefresh = DateTimeOffset.MinValue;
+            }
+            else
+            {
+                var known = allCutsCurrentChannel.Select(c => c.Id).ToHashSet();
+                var added = items.Where(c => !known.Contains(c.Id)).ToList();
+                if (added.Count > 0)
+                {
+                    allCutsCurrentChannel = allCutsCurrentChannel.Concat(added).OrderBy(c => c.StartTime).ToList();
+                }
+            }
         }
         cutsRefreshed = 0;
     }
 
-    public async Task<List<ChannelItemData>> GetChannelsAsync()
+public async Task<List<ChannelItemData>> GetChannelsAsync()
     {
         if (_allChannels != null)
         {

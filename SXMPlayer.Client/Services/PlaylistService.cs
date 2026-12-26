@@ -80,7 +80,6 @@ public class PlaylistService : IStreamTimeMap
         return null;
     }
 
-    private static readonly TimeZoneInfo estZone = TimeZoneInfo.FindSystemTimeZoneById("Eastern Standard Time");
 
     public void ExtractTimeMap(IEnumerable<string> m3u8Content)
     {
@@ -96,15 +95,7 @@ public class PlaylistService : IStreamTimeMap
                 var match = ExtRegex.Match(line);
                 if (match.Success)
                 {
-                    var badUTC = match.Groups[1].Value;
-                    string cleanDateString = badUTC.Replace("+00:00", "").TrimEnd('Z');
-                    DateTime estTime = DateTime.Parse(cleanDateString);
-                    // During time change, SiriusXM sends invalid timestamps
-                    if (estZone.IsInvalidTime(estTime))
-                    {
-                        estTime = estTime.AddHours(1);
-                    }
-                    dateTime = TimeZoneInfo.ConvertTime(estTime, estZone).ToUniversalTime();
+                    dateTime = MetadataItem.ParseUtc(match.Groups[1].Value.Trim());
                 }
                 if (line.StartsWith("#EXTINF:"))
                 {
